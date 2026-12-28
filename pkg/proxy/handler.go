@@ -44,6 +44,7 @@ const (
 type Config struct {
 	UpstreamURL     *url.URL
 	Protocol        string
+	Auth            UpstreamAuth
 	EnforceAgentSAR bool
 	Authorizer      AgentAuthorizer
 	Transport       http.RoundTripper
@@ -67,6 +68,11 @@ func NewHandler(cfg Config) (*Handler, error) {
 	if cfg.Protocol != ProtocolGRPCWeb && cfg.Protocol != ProtocolConnect {
 		return nil, fmt.Errorf("unsupported upstream RPC protocol %q", cfg.Protocol)
 	}
+	auth, err := cfg.Auth.Normalize()
+	if err != nil {
+		return nil, err
+	}
+	cfg.Auth = auth
 	if cfg.Protocol == ProtocolGRPCWeb && cfg.Codec == nil {
 		codec, err := NewCodec()
 		if err != nil {
@@ -130,7 +136,7 @@ func (h *Handler) ServeAgent(w http.ResponseWriter, r *http.Request, namespace, 
 		if !h.authorize(rec, r, info, namespace, name, VerbGet) {
 			return
 		}
-		h.proxyHTTP(rec, r, info.GetName(), "/agents/"+namespace+"/"+name+"/.well-known/agent-card.json")
+		h.proxyHTTP(rec, r, info, "/agents/"+namespace+"/"+name+"/.well-known/agent-card.json")
 	case SubresourceChat, SubresourceProxy:
 		if r.Method != http.MethodPost {
 			writeStatus(rec, http.StatusMethodNotAllowed, "chat requires POST")
@@ -150,7 +156,7 @@ func (h *Handler) ServeAgent(w http.ResponseWriter, r *http.Request, namespace, 
 		if !h.authorize(rec, r, info, namespace, name, VerbUpdate) {
 			return
 		}
-		h.proxyHTTP(rec, r, info.GetName(), "/agents/"+namespace+"/"+name)
+		h.proxyHTTP(rec, r, info, "/agents/"+namespace+"/"+name)
 	default:
 		h.serveConnect(rec, r, info, namespace, name, subresource)
 	}
@@ -190,9 +196,9 @@ func (h *Handler) serveConnect(w http.ResponseWriter, r *http.Request, info user
 	}
 	switch h.cfg.Protocol {
 	case ProtocolConnect:
-		h.forwardConnect(w, r, info.GetName(), method, scoped)
+		h.forwardConnect(w, r, info, method, scoped)
 	default:
-		h.forwardGRPCWeb(w, r, info.GetName(), method, scoped)
+		h.forwardGRPCWeb(w, r, info, method, scoped)
 	}
 }
 
@@ -218,21 +224,25 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, info user.In
 	return true
 }
 
-func (h *Handler) proxyHTTP(w http.ResponseWriter, r *http.Request, username, upstreamPath string) {
+func (h *Handler) proxyHTTP(w http.ResponseWriter, r *http.Request, info user.Info, upstreamPath string) {
 	out := r.Clone(r.Context())
 	out.URL = cloneURL(h.cfg.UpstreamURL)
 	out.URL.Path = upstreamPath
 	out.URL.RawQuery = ""
 	out.Host = h.cfg.UpstreamURL.Host
 	out.RequestURI = ""
-	ApplyUpstreamIdentity(out.Header, username)
+	if err := ApplyUpstreamIdentity(out.Header, info, h.cfg.Auth); err != nil {
+		klog.ErrorS(err, "failed to apply upstream identity")
+		writeStatus(w, http.StatusInternalServerError, "failed to mint upstream identity")
+		return
+	}
 	if out.Header.Get("A2A-Version") == "" && r.Method == http.MethodPost {
 		out.Header.Set("A2A-Version", "1.0")
 	}
 	h.proxy.ServeHTTP(w, out)
 }
 
-func (h *Handler) forwardConnect(w http.ResponseWriter, r *http.Request, username string, method Method, body []byte) {
+func (h *Handler) forwardConnect(w http.ResponseWriter, r *http.Request, info user.Info, method Method, body []byte) {
 	u := cloneURL(h.cfg.UpstreamURL)
 	u.Path = method.FullName
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, u.String(), bytes.NewReader(body))
@@ -242,7 +252,11 @@ func (h *Handler) forwardConnect(w http.ResponseWriter, r *http.Request, usernam
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connect-Protocol-Version", "1")
-	ApplyUpstreamIdentity(req.Header, username)
+	if err := ApplyUpstreamIdentity(req.Header, info, h.cfg.Auth); err != nil {
+		klog.ErrorS(err, "failed to apply upstream identity")
+		writeStatus(w, http.StatusInternalServerError, "failed to mint upstream identity")
+		return
+	}
 	resp, err := h.cfg.Transport.RoundTrip(req)
 	if err != nil {
 		writeStatus(w, http.StatusBadGateway, "upstream kagent controller is unavailable")
@@ -254,7 +268,7 @@ func (h *Handler) forwardConnect(w http.ResponseWriter, r *http.Request, usernam
 	_, _ = io.Copy(w, resp.Body)
 }
 
-func (h *Handler) forwardGRPCWeb(w http.ResponseWriter, r *http.Request, username string, method Method, jsonBody []byte) {
+func (h *Handler) forwardGRPCWeb(w http.ResponseWriter, r *http.Request, info user.Info, method Method, jsonBody []byte) {
 	pb, err := h.cfg.Codec.JSONToProto(method.RequestMsg, jsonBody)
 	if err != nil {
 		writeStatus(w, http.StatusBadRequest, err.Error())
@@ -271,7 +285,11 @@ func (h *Handler) forwardGRPCWeb(w http.ResponseWriter, r *http.Request, usernam
 	req.Header.Set("Content-Type", "application/grpc-web+proto")
 	req.Header.Set("X-Grpc-Web", "1")
 	req.Header.Set("Accept", "application/grpc-web+proto")
-	ApplyUpstreamIdentity(req.Header, username)
+	if err := ApplyUpstreamIdentity(req.Header, info, h.cfg.Auth); err != nil {
+		klog.ErrorS(err, "failed to apply upstream identity")
+		writeStatus(w, http.StatusInternalServerError, "failed to mint upstream identity")
+		return
+	}
 	resp, err := h.cfg.Transport.RoundTrip(req)
 	if err != nil {
 		writeStatus(w, http.StatusBadGateway, "upstream kagent controller is unavailable")

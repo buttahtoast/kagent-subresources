@@ -247,5 +247,68 @@ body = resp.read()
 if resp.status != 403:
     raise SystemExit(f"expected 403 for cross-namespace, got {resp.status} {body}")
 print("cross-namespace rejected")
+print("insecure kind e2e passed")
+PY
+
+echo "Switching mock controller and API to trusted-proxy"
+"${KUBECTL[@]}" -n kagent patch deploy/kagent-controller --type=json -p='[{"op":"add","path":"/spec/template/spec/containers/0/args","value":["--auth-mode=trusted-proxy","--user-claim=email"]}]'
+"${KUBECTL[@]}" -n kagent rollout status deploy/kagent-controller --timeout=120s
+
+helm upgrade --install kagent-subresources charts/kagent-subresources \
+  --kube-context "kind-${CLUSTER}" \
+  --namespace kagent-subresources \
+  --set image.repository=kagent-subresources-apiserver \
+  --set image.tag=dev \
+  --set kagent.controllerURL=http://kagent-controller.kagent.svc:8083 \
+  --set kagent.rpcProtocol=connect \
+  --set kagent.authMode=trusted-proxy \
+  --set kagent.jwt.userClaim=email \
+  --set kagent.jwt.includeGroups=true \
+  --set fullnameOverride=kagent-subresources \
+  --wait --timeout 180s
+
+echo "Waiting for APIService Available=True after trusted-proxy upgrade"
+for i in $(seq 1 60); do
+  status="$("${KUBECTL[@]}" get apiservice v1alpha3.subresources.kagent.dev -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' || true)"
+  if [[ "$status" == "True" ]]; then
+    break
+  fi
+  if [[ "$i" -eq 60 ]]; then
+    "${KUBECTL[@]}" get apiservice v1alpha3.subresources.kagent.dev -o yaml || true
+    "${KUBECTL[@]}" -n kagent-subresources logs deploy/kagent-subresources --tail=200 || true
+    exit 1
+  fi
+  sleep 2
+done
+
+card="$("${KUBECTL[@]}" get --raw "/apis/subresources.kagent.dev/v1alpha3/namespaces/team-a/agents/writer/card" --as=alice)"
+echo "$card" | grep -q '"name":"writer"'
+echo "$card" | grep -q '"userId":"alice"'
+
+python3 - <<'PY'
+import http.client, json
+
+def request(method, path, body=None, user="alice"):
+    conn = http.client.HTTPConnection("127.0.0.1", 18001, timeout=30)
+    headers = {"Impersonate-User": user, "Accept": "application/json"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    conn.request(method, path, body=body, headers=headers)
+    return conn, conn.getresponse()
+
+conn, resp = request("POST", "/apis/subresources.kagent.dev/v1alpha3/namespaces/team-a/agents/writer/sessions?method=ListSessions", body=b"{}")
+body = resp.read()
+if resp.status != 200:
+    raise SystemExit(f"trusted-proxy sessions status {resp.status} {body}")
+data = json.loads(body)
+if data.get("userId") != "alice":
+    raise SystemExit(f"trusted-proxy identity not forwarded: {data}")
+print("trusted-proxy sessions ok")
+
+conn, resp = request("POST", "/apis/subresources.kagent.dev/v1alpha3/namespaces/team-a/agents/writer/sessions?method=ListSessions", body=b'{"user_id":"admin"}')
+body = resp.read()
+if resp.status != 403:
+    raise SystemExit(f"expected 403 for spoofed user_id in trusted-proxy, got {resp.status} {body}")
+print("trusted-proxy spoofed user_id rejected")
 print("kind e2e passed")
 PY

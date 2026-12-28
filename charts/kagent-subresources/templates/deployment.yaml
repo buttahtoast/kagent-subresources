@@ -29,6 +29,18 @@ spec:
             - --tls-private-key-file=/tls/tls.key
             - --kagent-controller-url={{ .Values.kagent.controllerURL }}
             - --upstream-rpc-protocol={{ .Values.kagent.rpcProtocol }}
+            - --upstream-auth-mode={{ .Values.kagent.authMode }}
+            {{- if eq .Values.kagent.authMode "trusted-proxy" }}
+            - --upstream-jwt-user-claim={{ .Values.kagent.jwt.userClaim }}
+            - --upstream-jwt-include-groups={{ .Values.kagent.jwt.includeGroups }}
+            - --upstream-jwt-groups-claim={{ .Values.kagent.jwt.groupsClaim }}
+            - --upstream-jwt-issuer={{ .Values.kagent.jwt.issuer }}
+            {{- if .Values.kagent.jwt.audience }}
+            - --upstream-jwt-audience={{ .Values.kagent.jwt.audience }}
+            {{- end }}
+            - --upstream-jwt-ttl={{ .Values.kagent.jwt.ttl }}
+            - --upstream-jwt-signing-key-file=/jwt/signing-key
+            {{- end }}
             - --enforce-agent-sar={{ .Values.enforceAgentSAR }}
             - --agent-sar-cache-ttl={{ .Values.sarCacheTTL }}
           ports:
@@ -40,6 +52,11 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- if eq .Values.kagent.authMode "trusted-proxy" }}
+            - name: jwt
+              mountPath: /jwt
+              readOnly: true
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /readyz
@@ -62,3 +79,11 @@ spec:
             secretName: {{ .Values.tls.secretName }}
         - name: tmp
           emptyDir: {}
+        {{- if eq .Values.kagent.authMode "trusted-proxy" }}
+        - name: jwt
+          secret:
+            secretName: {{ include "kagent-subresources.jwtSecretName" . }}
+            items:
+              - key: {{ .Values.kagent.jwt.signingKeySecret.key | default "signing-key" }}
+                path: signing-key
+        {{- end }}

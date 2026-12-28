@@ -55,7 +55,7 @@ func (m Method) AgentVerb() string {
 	return VerbUpdate
 }
 
-// ConnectServices maps URL subresource names to kagent 1.0.3 service full names.
+// ConnectServices maps URL subresource names to kagent service full names.
 var ConnectServices = map[string]string{
 	SubresourceSessions:      "kagent.api.v1.SessionService",
 	SubresourceTasks:         "kagent.runtime.v1.TaskStoreService",
@@ -66,8 +66,8 @@ var ConnectServices = map[string]string{
 }
 
 // Methods is the allowlist of Connect RPCs, keyed by subresource then method name.
-// Read/write follows kagent 1.0.3 grpcserver policy: AccessRead is read-only;
-// create/update/delete/runtime mutations require update on the Agent.
+// Read/write follows kagent 1.0.3 and 1.1.1 grpcserver policy: AccessRead is
+// read-only; create/update/delete/runtime mutations require update on the Agent.
 var Methods = map[string]map[string]Method{}
 
 func init() {
@@ -93,7 +93,7 @@ func init() {
 
 	register(SubresourceSessions, "kagent.api.v1.SessionService", "kagent.api.v1.", "kagent.api.v1.",
 		[]string{"GetSession", "ListSessions", "ListSessionShares"},
-		[]string{"CreateSession", "UpdateSessionName", "RevertSession", "DeleteSession", "CreateSessionShare", "RevokeSessionShare"},
+		[]string{"CreateSession", "UpdateSessionName", "RevertSession", "UpgradeSession", "DeleteSession", "CreateSessionShare", "RevokeSessionShare"},
 	)
 	register(SubresourceCheckpoints, "kagent.api.v1.CheckpointService", "kagent.api.v1.", "kagent.api.v1.",
 		[]string{"GetCheckpoint", "ListCheckpoints"},
@@ -142,6 +142,7 @@ func init() {
 	addTask("CreateTask", false)
 	addTask("UpdateTask", false)
 	addTask("SettleTask", false)
+	addTask("ReportIdle", false)
 }
 
 // LookupMethod returns the allowlisted method for a subresource.
@@ -165,9 +166,9 @@ func KnownSubresource(name string) bool {
 	}
 }
 
-// IsActorOnly reports RPCs that kagent 1.0.3 serves only to runtime actors.
-// This API strips Authorization and speaks insecure X-User-Id, so those RPCs
-// cannot be forwarded.
+// IsActorOnly reports RPCs that kagent 1.0.3 and 1.1.1 serve only to runtime
+// actors. This API authenticates as the Kubernetes user and does not forward
+// actor credentials, so those RPCs cannot be forwarded.
 func IsActorOnly(m Method) bool {
 	if m.Service == "kagent.runtime.v1.TaskStoreService" {
 		return true
