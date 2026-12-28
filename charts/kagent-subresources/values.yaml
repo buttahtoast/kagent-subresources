@@ -1,8 +1,10 @@
 replicaCount: 1
 
 image:
-  repository: kagent-subresources-apiserver
-  tag: dev
+  repository: ghcr.io/buttahtoast/kagent-subresources-apiserver
+  # Empty uses the chart version. Chart.yaml appVersion is the kagent version
+  # (1.0.3), so the image tag must not fall back to appVersion.
+  tag: ""
   pullPolicy: IfNotPresent
 
 nameOverride: ""
@@ -29,14 +31,20 @@ service:
   port: 443
 
 networkPolicy:
-  # On by default. Port 8083 (insecure X-User-Id) is limited to this API and
-  # to pods in kagentNamespace. Every other port stays open so UI, actors,
-  # probes, and metrics on those ports keep working.
+  # On by default. Port 8083 (insecure X-User-Id) is limited to this API,
+  # pods in kagentNamespace, and the Substrate egress gateway that agent
+  # runtimes use to reach the controller. Every other port stays open so UI,
+  # actors, probes, and metrics on those ports keep working.
   enabled: true
   kagentNamespace: kagent
   kagentPodSelector:
     app.kubernetes.io/name: kagent
     app.kubernetes.io/component: controller
+  # Substrate 1.0.0 atenet-egress. Override when the gateway is installed in
+  # another namespace or with different labels.
+  egressGatewayNamespace: ate-system
+  egressGatewayPodSelector:
+    app: atenet-egress
   # Extra rules must set from and ports. They must not cover 8083.
   extraIngress:
     - from:

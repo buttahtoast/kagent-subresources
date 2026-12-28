@@ -4,3 +4,8 @@ description: Aggregated API server for kagent Agent subresources (subresources.k
 type: application
 version: 0.1.0
 appVersion: "1.0.3"
+home: https://github.com/buttahtoast/kagent-subresources
+sources:
+  - https://github.com/buttahtoast/kagent-subresources
+annotations:
+  org.opencontainers.image.source: https://github.com/buttahtoast/kagent-subresources

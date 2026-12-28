@@ -20,8 +20,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 
-	"github.com/kagent-dev/kagent-subresources/pkg/apis/subresources"
-	"github.com/kagent-dev/kagent-subresources/pkg/apis/subresources/v1alpha3"
+	"github.com/buttahtoast/kagent-subresources/pkg/apis/subresources"
+	"github.com/buttahtoast/kagent-subresources/pkg/apis/subresources/v1alpha3"
 )
 
 // Install registers the API group and all versions into a scheme.

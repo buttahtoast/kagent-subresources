@@ -42,7 +42,7 @@ fmt:
 generate:
 	openapi-gen \
 		--output-dir . \
-		--output-pkg github.com/kagent-dev/kagent-subresources/pkg/generated/openapi \
+		--output-pkg github.com/buttahtoast/kagent-subresources/pkg/generated/openapi \
 		--output-file zz_generated.openapi.go \
 		--go-header-file hack/boilerplate.go.txt \
 		--output-model-name-file zz_generated.model_name.go \
@@ -52,7 +52,7 @@ generate:
 		k8s.io/apimachinery/pkg/apis/meta/v1 \
 		k8s.io/apimachinery/pkg/runtime \
 		k8s.io/apimachinery/pkg/version \
-		github.com/kagent-dev/kagent-subresources/pkg/apis/subresources/v1alpha3
+		github.com/buttahtoast/kagent-subresources/pkg/apis/subresources/v1alpha3
 	mkdir -p pkg/generated/openapi
 	mv zz_generated.openapi.go pkg/generated/openapi/zz_generated.openapi.go
 	$(PROTOC) \

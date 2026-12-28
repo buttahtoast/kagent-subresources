@@ -21,3 +21,8 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 app.kubernetes.io/name: {{ include "kagent-subresources.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
+
+{{- define "kagent-subresources.image" -}}
+{{- $tag := .Values.image.tag | default .Chart.Version -}}
+{{- printf "%s:%s" .Values.image.repository $tag -}}
+{{- end -}}

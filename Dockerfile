@@ -12,14 +12,24 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM golang:1.27 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27 AS build
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/kagent-subresources-apiserver ./cmd/kagent-subresources-apiserver
+RUN arch="${TARGETARCH:-$(go env GOARCH)}" && \
+    CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o /out/kagent-subresources-apiserver ./cmd/kagent-subresources-apiserver
 
 FROM gcr.io/distroless/static-debian12:nonroot
+ARG IMAGE_SOURCE=https://github.com/buttahtoast/kagent-subresources
+ARG IMAGE_VERSION=dev
+LABEL org.opencontainers.image.source="${IMAGE_SOURCE}"
+LABEL org.opencontainers.image.version="${IMAGE_VERSION}"
+LABEL org.opencontainers.image.title="kagent-subresources-apiserver"
+LABEL org.opencontainers.image.description="Aggregated API server for kagent Agent subresources"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /out/kagent-subresources-apiserver /kagent-subresources-apiserver
 USER nonroot:nonroot
 EXPOSE 6443

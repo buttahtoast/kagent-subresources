@@ -29,8 +29,8 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 
-	"github.com/kagent-dev/kagent-subresources/pkg/apis/subresources/v1alpha3"
-	"github.com/kagent-dev/kagent-subresources/pkg/proxy"
+	"github.com/buttahtoast/kagent-subresources/pkg/apis/subresources/v1alpha3"
+	"github.com/buttahtoast/kagent-subresources/pkg/proxy"
 )
 
 // REST implements the parent agents resource. Canonical Agent objects are
