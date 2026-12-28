@@ -27,7 +27,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{- define "kagent-subresources.image" -}}
-{{- $tag := .Values.image.tag | default .Chart.Version -}}
+{{- $tag := .Values.image.tag -}}
+{{- if not $tag -}}
+{{- /* Flux and similar tools append +<digest> to .Chart.Version. OCI tags cannot contain '+'. */ -}}
+{{- $tag = first (splitList "+" (.Chart.Version | toString)) -}}
+{{- end -}}
 {{- printf "%s:%s" .Values.image.repository $tag -}}
 {{- end -}}
 

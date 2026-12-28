@@ -175,8 +175,9 @@ helm install kagent-subresources \
 ```
 
 The chart default image is
-`ghcr.io/buttahtoast/kagent-subresources-apiserver:<chart version>`. Chart
-`appVersion` is `1.1.1` because that is the kagent version this API targets.
+`ghcr.io/buttahtoast/kagent-subresources-apiserver:<chart version>`, with
+semver build metadata (`+...`) stripped from the tag. Chart `appVersion` is
+`1.1.1` because that is the kagent version this API targets.
 
 From a local checkout:
 
