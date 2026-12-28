@@ -1,0 +1,14 @@
+bin/
+dist/
+*.exe
+*.test
+*.out
+coverage.out
+.idea/
+.vscode/
+*.swp
+.DS_Store
+hack/kind-logs/
+kubeconfig
+.kube/
+vendor/

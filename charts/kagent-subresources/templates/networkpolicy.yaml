@@ -1,0 +1,77 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- if not .Values.networkPolicy.kagentPodSelector }}
+{{- fail "networkPolicy.kagentPodSelector must be set so the policy does not select every pod" }}
+{{- end }}
+{{- if .Values.networkPolicy.additionalIngressPorts }}
+{{- fail "networkPolicy.additionalIngressPorts is removed; use networkPolicy.extraIngress with from and ports, and do not cover 8083" }}
+{{- end }}
+{{- range $rule := .Values.networkPolicy.extraIngress }}
+{{- if or (not $rule.from) (not $rule.ports) }}
+{{- fail "networkPolicy.extraIngress entries must set from and ports" }}
+{{- end }}
+{{- range $p := $rule.ports }}
+{{- $start := int $p.port }}
+{{- $end := $start }}
+{{- if $p.endPort }}
+{{- $end = int $p.endPort }}
+{{- end }}
+{{- if and (le $start 8083) (ge $end 8083) }}
+{{- fail "networkPolicy.extraIngress cannot cover port 8083" }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $selector := .Values.networkPolicy.kagentPodSelector }}
+{{- $found := lookup "v1" "Pod" .Values.networkPolicy.kagentNamespace "" }}
+{{- if and $found (hasKey $found "items") }}
+{{- $matches := 0 }}
+{{- range $pod := $found.items }}
+{{- $ok := true }}
+{{- $labels := $pod.metadata.labels | default dict }}
+{{- range $k, $want := $selector }}
+{{- if ne (index $labels $k | default "" | toString) ($want | toString) }}
+{{- $ok = false }}
+{{- end }}
+{{- end }}
+{{- if $ok }}
+{{- $matches = add1 $matches }}
+{{- end }}
+{{- end }}
+{{- if eq ($matches | int) 0 }}
+{{- fail (printf "networkPolicy.kagentPodSelector matched no pods in namespace %s" .Values.networkPolicy.kagentNamespace) }}
+{{- end }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kagent-subresources.fullname" . }}-controller-ingress
+  namespace: {{ .Values.networkPolicy.kagentNamespace }}
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml .Values.networkPolicy.kagentPodSelector | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    # Insecure listener. Peers not listed here cannot open :8083.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "kagent-subresources.selectorLabels" . | nindent 14 }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.kagentNamespace }}
+      ports:
+        - protocol: TCP
+          port: 8083
+    {{- range .Values.networkPolicy.extraIngress }}
+    - from:
+        {{- toYaml .from | nindent 8 }}
+      ports:
+        {{- toYaml .ports | nindent 8 }}
+    {{- end }}
+{{- end }}

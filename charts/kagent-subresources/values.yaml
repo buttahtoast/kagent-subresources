@@ -1,0 +1,71 @@
+replicaCount: 1
+
+image:
+  repository: kagent-subresources-apiserver
+  tag: dev
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+kagent:
+  controllerURL: http://kagent-controller.kagent.svc:8083
+  rpcProtocol: grpc-web
+
+enforceAgentSAR: true
+sarCacheTTL: 30s
+
+tls:
+  # When true, emit a cert-manager Certificate and annotate the APIService
+  # with cert-manager.io/inject-ca-from. When false, the chart generates a
+  # self-signed CA so the release installs without cert-manager.
+  certManager:
+    enabled: false
+    issuerRef: {}
+  secretName: kagent-subresources-tls
+
+service:
+  type: ClusterIP
+  port: 443
+
+networkPolicy:
+  # On by default. Port 8083 (insecure X-User-Id) is limited to this API and
+  # to pods in kagentNamespace. Every other port stays open so UI, actors,
+  # probes, and metrics on those ports keep working.
+  enabled: true
+  kagentNamespace: kagent
+  kagentPodSelector:
+    app.kubernetes.io/name: kagent
+    app.kubernetes.io/component: controller
+  # Extra rules must set from and ports. They must not cover 8083.
+  extraIngress:
+    - from:
+        - namespaceSelector: {}
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 1
+          endPort: 8082
+        - protocol: TCP
+          port: 8084
+          endPort: 65535
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  fsGroup: 65532
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]

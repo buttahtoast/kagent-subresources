@@ -1,0 +1,96 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "kagent-subresources.fullname" . }}
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["subjectaccessreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "kagent-subresources.fullname" . }}-auth-delegator
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kagent-subresources.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "kagent-subresources.fullname" . }}
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "kagent-subresources.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kagent-subresources.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kagent-subresources.fullname" . }}-auth-reader
+  namespace: kube-system
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: extension-apiserver-authentication-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kagent-subresources.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kagent-subresources-reader
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["subresources.kagent.dev"]
+    resources: ["agents/card"]
+    verbs: ["get"]
+  # POST is the create verb for both read and write RPCs. kube-apiserver
+  # cannot tell ListSessions from DeleteSession. Readers get create only
+  # while --enforce-agent-sar maps reads to get and writes to update.
+  # With the gate off, use kagent-subresources-writer for POST subresources.
+  {{- if .Values.enforceAgentSAR }}
+  - apiGroups: ["subresources.kagent.dev"]
+    resources: ["agents/sessions", "agents/tasks", "agents/memories", "agents/scheduledruns", "agents/sandboxes", "agents/checkpoints"]
+    verbs: ["create"]
+  {{- end }}
+  - apiGroups: ["api.kagent.dev"]
+    resources: ["agents"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kagent-subresources-writer
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["subresources.kagent.dev"]
+    resources: ["agents/card"]
+    verbs: ["get"]
+  - apiGroups: ["subresources.kagent.dev"]
+    resources: ["agents/chat", "agents/proxy", "agents/sessions", "agents/tasks", "agents/memories", "agents/scheduledruns", "agents/sandboxes", "agents/checkpoints"]
+    verbs: ["create"]
+  - apiGroups: ["api.kagent.dev"]
+    resources: ["agents"]
+    verbs: ["get", "update"]

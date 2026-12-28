@@ -1,0 +1,89 @@
+{{- $caBundle := "" }}
+{{- if .Values.tls.certManager.enabled }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "kagent-subresources.fullname" . }}
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.tls.secretName }}
+  dnsNames:
+    - {{ include "kagent-subresources.fullname" . }}
+    - {{ include "kagent-subresources.fullname" . }}.{{ .Release.Namespace }}
+    - {{ include "kagent-subresources.fullname" . }}.{{ .Release.Namespace }}.svc
+    - {{ include "kagent-subresources.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local
+  {{- if .Values.tls.certManager.issuerRef }}
+  issuerRef:
+    {{- toYaml .Values.tls.certManager.issuerRef | nindent 4 }}
+  {{- else }}
+  issuerRef:
+    name: {{ include "kagent-subresources.fullname" . }}-selfsigned
+    kind: Issuer
+  {{- end }}
+{{- if not .Values.tls.certManager.issuerRef }}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "kagent-subresources.fullname" . }}-selfsigned
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+{{- end }}
+{{- else }}
+{{- $secretName := .Values.tls.secretName }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $secretName }}
+{{- $caCert := "" }}
+{{- $tlsCert := "" }}
+{{- $tlsKey := "" }}
+{{- if and $existing $existing.data (index $existing.data "ca.crt") }}
+{{- $caCert = index $existing.data "ca.crt" | b64dec }}
+{{- $tlsCert = index $existing.data "tls.crt" | b64dec }}
+{{- $tlsKey = index $existing.data "tls.key" | b64dec }}
+{{- else }}
+{{- $ca := genCA "kagent-subresources-ca" 3650 }}
+{{- $svc := include "kagent-subresources.fullname" . }}
+{{- $altNames := list $svc (printf "%s.%s" $svc .Release.Namespace) (printf "%s.%s.svc" $svc .Release.Namespace) (printf "%s.%s.svc.cluster.local" $svc .Release.Namespace) }}
+{{- $cert := genSignedCert $svc nil $altNames 3650 $ca }}
+{{- $caCert = $ca.Cert }}
+{{- $tlsCert = $cert.Cert }}
+{{- $tlsKey = $cert.Key }}
+{{- end }}
+{{- $caBundle = $caCert | b64enc }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secretName }}
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+type: kubernetes.io/tls
+data:
+  tls.crt: {{ $tlsCert | b64enc }}
+  tls.key: {{ $tlsKey | b64enc }}
+  ca.crt: {{ $caCert | b64enc }}
+{{- end }}
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1alpha3.subresources.kagent.dev
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+  {{- if .Values.tls.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ .Release.Namespace }}/{{ include "kagent-subresources.fullname" . }}
+  {{- end }}
+spec:
+  group: subresources.kagent.dev
+  version: v1alpha3
+  groupPriorityMinimum: 1000
+  versionPriority: 100
+  service:
+    name: {{ include "kagent-subresources.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+    port: {{ .Values.service.port }}
+  {{- if and (not .Values.tls.certManager.enabled) $caBundle }}
+  caBundle: {{ $caBundle }}
+  {{- end }}
