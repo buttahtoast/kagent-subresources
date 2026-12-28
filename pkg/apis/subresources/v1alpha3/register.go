@@ -21,7 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/kagent-dev/kagent-subresources/pkg/apis/subresources"
+	"github.com/buttahtoast/kagent-subresources/pkg/apis/subresources"
 )
 
 // SchemeGroupVersion is the group version used to register these objects.

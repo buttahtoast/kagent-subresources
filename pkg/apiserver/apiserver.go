@@ -26,10 +26,10 @@ import (
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 
-	"github.com/kagent-dev/kagent-subresources/pkg/apis/subresources"
-	"github.com/kagent-dev/kagent-subresources/pkg/apis/subresources/install"
-	"github.com/kagent-dev/kagent-subresources/pkg/proxy"
-	agentstorage "github.com/kagent-dev/kagent-subresources/pkg/registry/agent"
+	"github.com/buttahtoast/kagent-subresources/pkg/apis/subresources"
+	"github.com/buttahtoast/kagent-subresources/pkg/apis/subresources/install"
+	"github.com/buttahtoast/kagent-subresources/pkg/proxy"
+	agentstorage "github.com/buttahtoast/kagent-subresources/pkg/registry/agent"
 )
 
 var (

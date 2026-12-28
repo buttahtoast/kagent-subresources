@@ -1,4 +1,4 @@
-module github.com/kagent-dev/kagent-subresources
+module github.com/buttahtoast/kagent-subresources
 
 go 1.27.0
 

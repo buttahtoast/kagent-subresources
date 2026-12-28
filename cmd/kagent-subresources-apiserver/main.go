@@ -22,7 +22,7 @@ import (
 	"k8s.io/component-base/cli"
 	_ "k8s.io/component-base/logs/json/register"
 
-	"github.com/kagent-dev/kagent-subresources/pkg/cmd/server"
+	"github.com/buttahtoast/kagent-subresources/pkg/cmd/server"
 )
 
 func main() {

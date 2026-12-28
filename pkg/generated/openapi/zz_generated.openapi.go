@@ -22,7 +22,7 @@ limitations under the License.
 package openapi
 
 import (
-	v1alpha3 "github.com/kagent-dev/kagent-subresources/pkg/apis/subresources/v1alpha3"
+	v1alpha3 "github.com/buttahtoast/kagent-subresources/pkg/apis/subresources/v1alpha3"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	runtime "k8s.io/apimachinery/pkg/runtime"
 	version "k8s.io/apimachinery/pkg/version"

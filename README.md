@@ -55,8 +55,12 @@ headers, and sets `X-User-Id` to the Kubernetes username. `ListSessions`
 rejects `allCreators` / `all_creators`. trusted-proxy mode authenticates a
 Bearer JWT and ignores `X-User-Id` for identity; deploy this API against
 kagent insecure mode. The chart NetworkPolicy is on by default and limits
-controller `:8083` to this API and to pods in the controller namespace.
-Other controller ports stay open.
+controller `:8083` to this API, pods in the controller namespace, and the
+Substrate egress gateway that agent runtimes use (`atenet-egress` in
+`ate-system` by default). Other controller ports stay open. Override
+`networkPolicy.egressGatewayNamespace` and
+`networkPolicy.egressGatewayPodSelector` when the gateway is installed
+elsewhere.
 
 `TaskStoreService` and Memory `Search` / `AddSession` / `AddSessionBatch` are
 actor-only on kagent 1.0.3 (`AccessRuntime`). This API does not forward actor
@@ -97,9 +101,25 @@ make test
 make vet
 make helm-lint
 make docker
+make kind-e2e
 ```
 
 ## Install
+
+From the published OCI chart:
+
+```bash
+helm install kagent-subresources \
+  oci://ghcr.io/buttahtoast/charts/kagent-subresources \
+  --version <version> \
+  --namespace kagent-subresources --create-namespace
+```
+
+The chart default image is
+`ghcr.io/buttahtoast/kagent-subresources-apiserver:<chart version>`. Chart
+`appVersion` stays `1.0.3` because that is the kagent version this API targets.
+
+From a local checkout:
 
 ```bash
 helm install kagent-subresources charts/kagent-subresources \
@@ -110,8 +130,23 @@ TLS defaults to a chart-generated CA. Set `tls.certManager.enabled=true` to
 issue a cert-manager `Certificate` and inject the APIService CA with
 `cert-manager.io/inject-ca-from`.
 
+## Release
+
+Push a semver tag. The release workflow runs tests, vet, Helm lint, and the
+kind e2e, then publishes the multi-arch image, the OCI chart, and a GitHub
+release with generated notes.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+That tag publishes:
+
+- `ghcr.io/buttahtoast/kagent-subresources-apiserver:0.1.0`
+- `oci://ghcr.io/buttahtoast/charts/kagent-subresources` at chart version `0.1.0`
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE). Source files carry the same Apache
 header used by kagent.
->>>>>>> c5a1e95 (feat: init)

@@ -2,6 +2,12 @@
 {{- if not .Values.networkPolicy.kagentPodSelector }}
 {{- fail "networkPolicy.kagentPodSelector must be set so the policy does not select every pod" }}
 {{- end }}
+{{- if not .Values.networkPolicy.egressGatewayNamespace }}
+{{- fail "networkPolicy.egressGatewayNamespace must be set so runtime traffic from the Substrate egress gateway can reach :8083" }}
+{{- end }}
+{{- if not .Values.networkPolicy.egressGatewayPodSelector }}
+{{- fail "networkPolicy.egressGatewayPodSelector must be set so the policy does not select every pod in the egress gateway namespace" }}
+{{- end }}
 {{- if .Values.networkPolicy.additionalIngressPorts }}
 {{- fail "networkPolicy.additionalIngressPorts is removed; use networkPolicy.extraIngress with from and ports, and do not cover 8083" }}
 {{- end }}
@@ -55,6 +61,8 @@ spec:
     - Ingress
   ingress:
     # Insecure listener. Peers not listed here cannot open :8083.
+    # Agent runtimes reach the controller through Substrate's atenet-egress
+    # gateway, which by default runs in ate-system with label app: atenet-egress.
     - from:
         - namespaceSelector:
             matchLabels:
@@ -65,6 +73,12 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.kagentNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.egressGatewayNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.egressGatewayPodSelector | nindent 14 }}
       ports:
         - protocol: TCP
           port: 8083

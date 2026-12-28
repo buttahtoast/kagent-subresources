@@ -29,7 +29,7 @@ import (
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/kagent-dev/kagent-subresources/pkg/metrics"
+	"github.com/buttahtoast/kagent-subresources/pkg/metrics"
 )
 
 const sarCacheMaxEntries = 4096

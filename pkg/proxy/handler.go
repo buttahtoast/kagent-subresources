@@ -32,7 +32,7 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/klog/v2"
 
-	"github.com/kagent-dev/kagent-subresources/pkg/metrics"
+	"github.com/buttahtoast/kagent-subresources/pkg/metrics"
 )
 
 const (

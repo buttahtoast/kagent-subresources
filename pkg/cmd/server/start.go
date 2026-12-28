@@ -23,9 +23,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/kagent-dev/kagent-subresources/pkg/apiserver"
-	generatedopenapi "github.com/kagent-dev/kagent-subresources/pkg/generated/openapi"
-	"github.com/kagent-dev/kagent-subresources/pkg/proxy"
+	"github.com/buttahtoast/kagent-subresources/pkg/apiserver"
+	generatedopenapi "github.com/buttahtoast/kagent-subresources/pkg/generated/openapi"
+	"github.com/buttahtoast/kagent-subresources/pkg/proxy"
 	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apiserver/pkg/endpoints/openapi"
