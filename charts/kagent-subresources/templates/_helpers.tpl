@@ -26,3 +26,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $tag := .Values.image.tag | default .Chart.Version -}}
 {{- printf "%s:%s" .Values.image.repository $tag -}}
 {{- end -}}
+
+{{- define "kagent-subresources.jwtSecretName" -}}
+{{- if .Values.kagent.jwt.signingKeySecret.name -}}
+{{- .Values.kagent.jwt.signingKeySecret.name -}}
+{{- else -}}
+{{- printf "%s-jwt" (include "kagent-subresources.fullname" .) -}}
+{{- end -}}
+{{- end -}}

@@ -20,9 +20,10 @@ MOCK_IMAGE ?= mock-kagent-controller:dev
 CHART ?= charts/kagent-subresources
 PROTOC ?= protoc
 GOOGLEAPIS ?= /tmp/googleapis
+PROTOBUF_INCLUDE ?= /usr/include
 PROTOVALIDATE ?= /tmp/protovalidate/proto/protovalidate
 
-.PHONY: all build test vet fmt generate docker helm-lint kind-e2e
+.PHONY: all build test vet fmt generate docker helm-lint helm-template kind-e2e verify-kagent-authn
 
 all: test vet build
 
@@ -58,6 +59,7 @@ generate:
 	$(PROTOC) \
 		-I proto \
 		-I $(GOOGLEAPIS) \
+		-I $(PROTOBUF_INCLUDE) \
 		-I $(PROTOVALIDATE) \
 		--include_imports \
 		--descriptor_set_out=pkg/proxy/kagent.protoset \
@@ -75,5 +77,11 @@ docker:
 helm-lint:
 	helm lint $(CHART)
 
+helm-template:
+	helm template kagent-subresources $(CHART)
+
 kind-e2e:
 	./hack/kind-e2e.sh
+
+verify-kagent-authn:
+	./hack/verify-kagent-authn.sh

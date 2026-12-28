@@ -60,7 +60,9 @@ spec:
   policyTypes:
     - Ingress
   ingress:
-    # Insecure listener. Peers not listed here cannot open :8083.
+    # Controller :8083. Peers not listed here cannot open it.
+    # Isolation is required for insecure X-User-Id and for trusted-proxy JWTs,
+    # because kagent ProxyAuthenticator does not verify JWT signatures.
     # Agent runtimes reach the controller through Substrate's atenet-egress
     # gateway, which by default runs in ate-system with label app: atenet-egress.
     - from:

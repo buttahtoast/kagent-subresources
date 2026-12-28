@@ -39,7 +39,7 @@ import (
 //go:embed kagent.protoset
 var kagentProtoset []byte
 
-// Codec converts Connect JSON to protobuf using the kagent 1.0.3 descriptors.
+// Codec converts Connect JSON to protobuf using the embedded kagent descriptors.
 type Codec struct {
 	files *protoregistry.Files
 }

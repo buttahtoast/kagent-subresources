@@ -93,7 +93,7 @@ jobs:
         run: |
           helm package charts/kagent-subresources \
             --version "$VERSION" \
-            --app-version "1.0.3" \
+            --app-version "1.1.1" \
             --destination dist
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io \
             --username "${{ github.actor }}" --password-stdin

@@ -1,0 +1,22 @@
+{{- if eq .Values.kagent.authMode "trusted-proxy" }}
+{{- if not .Values.kagent.jwt.signingKeySecret.name }}
+{{- $secretName := include "kagent-subresources.jwtSecretName" . }}
+{{- $keyName := .Values.kagent.jwt.signingKeySecret.key | default "signing-key" }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $secretName }}
+{{- $signingKey := "" }}
+{{- if and $existing $existing.data (index $existing.data $keyName) }}
+{{- $signingKey = index $existing.data $keyName | b64dec }}
+{{- else }}
+{{- $signingKey = randAlphaNum 48 }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secretName }}
+  labels:
+    {{- include "kagent-subresources.labels" . | nindent 4 }}
+type: Opaque
+data:
+  {{ $keyName }}: {{ $signingKey | b64enc }}
+{{- end }}
+{{- end }}

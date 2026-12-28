@@ -46,11 +46,19 @@ type Options struct {
 	Audit           *genericoptions.AuditOptions
 	Features        *genericoptions.FeatureOptions
 	ServerRun       *genericoptions.ServerRunOptions
-	ControllerURL   string
-	RPCProtocol     string
-	EnforceAgentSAR bool
-	SARCacheTTL     time.Duration
-	Kubeconfig      string
+	ControllerURL     string
+	RPCProtocol       string
+	AuthMode          string
+	JWTUserClaim      string
+	JWTIncludeGroups  bool
+	JWTGroupsClaim    string
+	JWTIssuer         string
+	JWTAudience       string
+	JWTTTL            time.Duration
+	JWTSigningKeyFile string
+	EnforceAgentSAR   bool
+	SARCacheTTL       time.Duration
+	Kubeconfig        string
 }
 
 // NewOptions returns defaults.
@@ -64,6 +72,11 @@ func NewOptions() *Options {
 		Features:        genericoptions.NewFeatureOptions(),
 		ControllerURL:   "http://kagent-controller:8083",
 		RPCProtocol:     proxy.ProtocolGRPCWeb,
+		AuthMode:        proxy.AuthModeInsecure,
+		JWTUserClaim:    "sub",
+		JWTGroupsClaim:  "groups",
+		JWTIssuer:       "kagent-subresources",
+		JWTTTL:          15 * time.Minute,
 		EnforceAgentSAR: true,
 		SARCacheTTL:     30 * time.Second,
 	}
@@ -89,7 +102,15 @@ func NewCommandStartServer(opts *Options) *cobra.Command {
 	opts.Audit.AddFlags(flags)
 	opts.Features.AddFlags(flags)
 	flags.StringVar(&opts.ControllerURL, "kagent-controller-url", opts.ControllerURL, "Base URL of the kagent controller HTTP/gRPC-Web listener")
-	flags.StringVar(&opts.RPCProtocol, "upstream-rpc-protocol", opts.RPCProtocol, "Upstream runtime protocol: grpc-web (kagent 1.0.3) or connect (Connect JSON)")
+	flags.StringVar(&opts.RPCProtocol, "upstream-rpc-protocol", opts.RPCProtocol, "Upstream runtime protocol: grpc-web (kagent 1.0.3 and 1.1.1) or connect (Connect JSON)")
+	flags.StringVar(&opts.AuthMode, "upstream-auth-mode", opts.AuthMode, "Upstream kagent auth mode: insecure (X-User-Id) or trusted-proxy (mint a Bearer JWT)")
+	flags.StringVar(&opts.JWTUserClaim, "upstream-jwt-user-claim", opts.JWTUserClaim, "JWT claim that carries the Kubernetes username in trusted-proxy mode. Match kagent server.auth.userIdClaim")
+	flags.BoolVar(&opts.JWTIncludeGroups, "upstream-jwt-include-groups", opts.JWTIncludeGroups, "Include the authenticated user's Kubernetes groups in the minted JWT")
+	flags.StringVar(&opts.JWTGroupsClaim, "upstream-jwt-groups-claim", opts.JWTGroupsClaim, "JWT claim used when --upstream-jwt-include-groups is true")
+	flags.StringVar(&opts.JWTIssuer, "upstream-jwt-issuer", opts.JWTIssuer, "iss claim written into minted trusted-proxy JWTs")
+	flags.StringVar(&opts.JWTAudience, "upstream-jwt-audience", opts.JWTAudience, "Optional aud claim written into minted trusted-proxy JWTs")
+	flags.DurationVar(&opts.JWTTTL, "upstream-jwt-ttl", opts.JWTTTL, "Lifetime of each minted trusted-proxy JWT. Chat streams that outlive this TTL can fail when kagent later forwards the credential")
+	flags.StringVar(&opts.JWTSigningKeyFile, "upstream-jwt-signing-key-file", opts.JWTSigningKeyFile, "File containing the HMAC key used to sign trusted-proxy JWTs")
 	flags.BoolVar(&opts.EnforceAgentSAR, "enforce-agent-sar", opts.EnforceAgentSAR, "Require get (reads) or update (writes) on agents.api.kagent.dev. Only CreateSession, ListSessions, CreateScheduledRun, and memory List/Delete carry an agent key; other methods are checked against the Agent in the URL. The reader ClusterRole grants create on POST subresources only while this is true")
 	flags.DurationVar(&opts.SARCacheTTL, "agent-sar-cache-ttl", opts.SARCacheTTL, "TTL for secondary SubjectAccessReview decisions")
 	flags.StringVar(&opts.Kubeconfig, "kubeconfig", opts.Kubeconfig, "Path to kubeconfig used for SAR and delegated auth clients; empty uses in-cluster config")
@@ -103,6 +124,20 @@ func (o *Options) Validate() error {
 	}
 	if o.RPCProtocol != proxy.ProtocolGRPCWeb && o.RPCProtocol != proxy.ProtocolConnect {
 		return fmt.Errorf("--upstream-rpc-protocol must be grpc-web or connect")
+	}
+	if o.AuthMode != proxy.AuthModeInsecure && o.AuthMode != proxy.AuthModeTrustedProxy {
+		return fmt.Errorf("--upstream-auth-mode must be insecure or trusted-proxy")
+	}
+	if o.AuthMode == proxy.AuthModeTrustedProxy {
+		if o.JWTSigningKeyFile == "" {
+			return fmt.Errorf("--upstream-jwt-signing-key-file is required in trusted-proxy mode")
+		}
+		if o.JWTTTL <= 0 {
+			return fmt.Errorf("--upstream-jwt-ttl must be positive")
+		}
+		if o.JWTUserClaim == "" {
+			return fmt.Errorf("--upstream-jwt-user-claim must not be empty")
+		}
 	}
 	return nil
 }
@@ -160,9 +195,27 @@ func (o *Options) Run(cmd *cobra.Command) error {
 		authorizer = proxy.NewCachingAuthorizer(&proxy.SARClient{Client: kube}, o.SARCacheTTL)
 	}
 
+	auth := proxy.UpstreamAuth{
+		Mode:          o.AuthMode,
+		UserClaim:     o.JWTUserClaim,
+		IncludeGroups: o.JWTIncludeGroups,
+		GroupsClaim:   o.JWTGroupsClaim,
+		Issuer:        o.JWTIssuer,
+		Audience:      o.JWTAudience,
+		TTL:           o.JWTTTL,
+	}
+	if o.AuthMode == proxy.AuthModeTrustedProxy {
+		key, err := proxy.LoadSigningKey(o.JWTSigningKeyFile)
+		if err != nil {
+			return fmt.Errorf("load --upstream-jwt-signing-key-file: %w", err)
+		}
+		auth.SigningKey = key
+	}
+
 	handler, err := proxy.NewHandler(proxy.Config{
 		UpstreamURL:     upstream,
 		Protocol:        o.RPCProtocol,
+		Auth:            auth,
 		EnforceAgentSAR: o.EnforceAgentSAR,
 		Authorizer:      authorizer,
 	})

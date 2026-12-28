@@ -3,7 +3,7 @@ name: kagent-subresources
 description: Aggregated API server for kagent Agent subresources (subresources.kagent.dev/v1alpha3)
 type: application
 version: 0.1.0
-appVersion: "1.0.3"
+appVersion: "1.1.1"
 home: https://github.com/buttahtoast/kagent-subresources
 sources:
   - https://github.com/buttahtoast/kagent-subresources

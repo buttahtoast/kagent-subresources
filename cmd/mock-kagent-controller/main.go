@@ -14,12 +14,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// mock-kagent-controller is a stand-in for kagent 1.0.3 on :8083.
+// mock-kagent-controller is a stand-in for kagent on :8083.
 // It serves agent cards, multi-chunk SSE chat, and Connect JSON for the six
 // runtime services so the aggregated API can be verified without a full kagent install.
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -34,32 +35,45 @@ import (
 func main() {
 	addr := flag.String("listen", ":8083", "listen address")
 	chunkDelay := flag.Duration("sse-chunk-delay", 150*time.Millisecond, "delay between SSE chat chunks")
+	authMode := flag.String("auth-mode", "insecure", "insecure or trusted-proxy")
+	userClaim := flag.String("user-claim", "sub", "JWT claim used as the user id in trusted-proxy mode")
 	flag.Parse()
 
-	s := newServer(*chunkDelay)
-	log.Printf("mock kagent controller listening on %s", *addr)
+	s := newServer(*chunkDelay, *authMode, *userClaim)
+	log.Printf("mock kagent controller listening on %s auth-mode=%s", *addr, *authMode)
 	log.Fatal(http.ListenAndServe(*addr, s))
 }
 
 type server struct {
 	chunkDelay time.Duration
+	authMode   string
+	userClaim  string
 	mu         sync.Mutex
 	lastUser   string
 	lastPath   string
 	lastBody   []byte
+	lastAuth   string
 }
 
-func newServer(delay time.Duration) *server {
-	return &server{chunkDelay: delay}
+func newServer(delay time.Duration, authMode, userClaim string) *server {
+	if userClaim == "" {
+		userClaim = "sub"
+	}
+	return &server{chunkDelay: delay, authMode: authMode, userClaim: userClaim}
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	user := r.Header.Get("X-User-Id")
+	user, err := s.identify(r)
+	if err != nil && r.URL.Path != "/healthz" && r.URL.Path != "/debug/last" {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	s.lastUser = user
 	s.lastPath = r.URL.Path
 	s.lastBody = body
+	s.lastAuth = r.Header.Get("Authorization")
 	s.mu.Unlock()
 
 	switch {
@@ -70,9 +84,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"user": s.lastUser,
-			"path": s.lastPath,
-			"body": json.RawMessage(s.lastBody),
+			"user":          s.lastUser,
+			"path":          s.lastPath,
+			"body":          json.RawMessage(s.lastBody),
+			"authorization": s.lastAuth != "",
+			"authMode":      s.authMode,
 		})
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/.well-known/agent-card.json"):
 		s.card(w, r, user)
@@ -83,6 +99,50 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (s *server) identify(r *http.Request) (string, error) {
+	if s.authMode == "trusted-proxy" {
+		return userFromBearer(r.Header.Get("Authorization"), s.userClaim)
+	}
+	user := r.Header.Get("X-User-Id")
+	if user == "" {
+		return "", fmt.Errorf("missing X-User-Id")
+	}
+	return user, nil
+}
+
+func userFromBearer(header, claim string) (string, error) {
+	token, ok := strings.CutPrefix(header, "Bearer ")
+	if !ok || token == "" {
+		return "", fmt.Errorf("missing bearer token")
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return "", fmt.Errorf("malformed jwt")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", err
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return "", err
+	}
+	if raw, exists := claims["exp"]; exists {
+		seconds, ok := raw.(float64)
+		if !ok || seconds <= float64(time.Now().Unix()) {
+			return "", fmt.Errorf("expired jwt")
+		}
+	}
+	userID, _ := claims[claim].(string)
+	if userID == "" && claim != "sub" {
+		userID, _ = claims["sub"].(string)
+	}
+	if userID == "" {
+		return "", fmt.Errorf("missing user claim")
+	}
+	return userID, nil
 }
 
 func (s *server) card(w http.ResponseWriter, r *http.Request, user string) {
@@ -97,7 +157,7 @@ func (s *server) card(w http.ResponseWriter, r *http.Request, user string) {
 		"description": "mock agent",
 		"url":         fmt.Sprintf("http://mock/agents/%s/%s", ns, name),
 		"userId":      user,
-		"version":     "1.0.3",
+		"version":     "1.1.1",
 	})
 }
 
