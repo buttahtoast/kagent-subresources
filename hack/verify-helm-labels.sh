@@ -14,7 +14,8 @@
 # limitations under the License.
 
 # Render the chart with a semver build-metadata suffix (as Flux OCIRepository
-# does) and fail if any Kubernetes label value is invalid.
+# does) and fail if any Kubernetes label value is invalid or if the default
+# image tag still contains that metadata.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,31 +23,38 @@ CHART="${CHART:-$ROOT/charts/kagent-subresources}"
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
 
-# Flux appends +<digest> to .Chart.Version. Kubernetes rejects '+' in labels.
-FLUX_VERSION="0.2.0+2bbd3dbbec4b"
+# Flux appends +<digest> to .Chart.Version. Kubernetes rejects '+' in labels,
+# and OCI image tags cannot contain '+'.
+FLUX_VERSION="0.2.1+232d2540fba2"
 # Long enough that "<chart-name>-<version>" exceeds the 63-character label limit.
 LONG_VERSION="0.2.0-very-long-prerelease-metadata-for-truncation-check+deadbeefcafe"
+# Prerelease must stay on the default image tag; only '+' metadata is stripped.
+PRERELEASE_VERSION="0.2.1-rc.1+deadbeef"
 
 render_and_check() {
   local version="$1"
   local release="$2"
-  shift 2
+  local expected_tag="$3"
+  shift 3
   local pkgdir="$WORKDIR/pkg-${release}"
   local rendered="$WORKDIR/${release}.yaml"
   mkdir -p "$pkgdir"
   helm package "$CHART" --version "$version" --destination "$pkgdir" >/dev/null
   helm template "$release" "$pkgdir"/kagent-subresources-*.tgz "$@" >"$rendered"
-  python3 - "$rendered" <<'PY'
+  python3 - "$rendered" "$expected_tag" <<'PY'
 import re
 import sys
 
-path = sys.argv[1]
+path, expected_tag = sys.argv[1], sys.argv[2]
 # Kubernetes label values: empty, or <=63 chars of [A-Za-z0-9._-], starting
 # and ending with an alphanumeric character.
 label_value = re.compile(r"^(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])?$")
+# OCI distribution tag: [a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}
+oci_tag = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
 docs = open(path, encoding="utf-8").read().split("\n---")
 errors = []
 chart_labels = 0
+images = []
 
 def unquote(value: str) -> str:
     value = value.strip()
@@ -64,10 +72,13 @@ for doc in docs:
             kind = line.split(":", 1)[1].strip()
         elif line.startswith("  name:") and name is None:
             name = unquote(line.split(":", 1)[1])
-        stripped = line.lstrip(" ")
-        indent = len(line) - len(stripped)
-        if stripped in ("labels:", "matchLabels:"):
-            field = stripped[:-1]
+        stripped = line.strip()
+        if stripped.startswith("image:"):
+            images.append(unquote(stripped.split(":", 1)[1]))
+        indent = len(line) - len(line.lstrip(" "))
+        field_name = line.lstrip(" ")
+        if field_name in ("labels:", "matchLabels:"):
+            field = field_name[:-1]
             i += 1
             while i < len(lines):
                 child = lines[i]
@@ -93,19 +104,37 @@ for doc in docs:
 
 if chart_labels == 0:
     errors.append("rendered manifests did not include helm.sh/chart")
+if not images:
+    errors.append("rendered manifests did not include a container image")
+for image in images:
+    if ":" not in image.rsplit("/", 1)[-1]:
+        errors.append(f"image {image!r} is missing a tag")
+        continue
+    tag = image.rsplit(":", 1)[-1]
+    if "+" in tag or not oci_tag.match(tag):
+        errors.append(f"image tag {tag!r} is not a valid OCI image tag")
+    if expected_tag and tag != expected_tag:
+        errors.append(f"image tag {tag!r} != expected {expected_tag!r}")
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print(f"ok: {path} ({chart_labels} helm.sh/chart labels)")
+print(f"ok: {path} ({chart_labels} helm.sh/chart labels, image tag {images[0].rsplit(':', 1)[-1]})")
 PY
 }
 
-render_and_check "$FLUX_VERSION" flux-labels
-render_and_check "$FLUX_VERSION" flux-labels-trusted \
+base_tag() {
+  local version="$1"
+  printf '%s\n' "${version%%+*}"
+}
+
+render_and_check "$FLUX_VERSION" flux-labels "$(base_tag "$FLUX_VERSION")"
+render_and_check "$FLUX_VERSION" flux-labels-trusted "$(base_tag "$FLUX_VERSION")" \
   --set kagent.authMode=trusted-proxy \
   --set tls.certManager.enabled=true \
   --set tls.certManager.issuerRef.name=selfsigned \
   --set tls.certManager.issuerRef.kind=ClusterIssuer
-render_and_check "$LONG_VERSION" long-labels
+render_and_check "$LONG_VERSION" long-labels "$(base_tag "$LONG_VERSION")"
+render_and_check "$PRERELEASE_VERSION" prerelease-labels "$(base_tag "$PRERELEASE_VERSION")"
+render_and_check "$FLUX_VERSION" explicit-tag "custom-tag" --set image.tag=custom-tag
 
-echo "all rendered label values are valid Kubernetes labels"
+echo "all rendered label values and default image tags are valid"

@@ -2,8 +2,9 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/buttahtoast/kagent-subresources-apiserver
-  # Empty uses the chart version. Chart.yaml appVersion is the kagent version
-  # (1.0.3), so the image tag must not fall back to appVersion.
+  # Empty uses the chart version without semver build metadata (+...).
+  # Chart.yaml appVersion is the kagent version (1.1.1), so the image tag
+  # must not fall back to appVersion.
   tag: ""
   pullPolicy: IfNotPresent
 
