@@ -39,6 +39,8 @@ jobs:
       - uses: azure/setup-helm@v4
       - name: Helm lint
         run: helm lint charts/kagent-subresources
+      - name: Helm label validation
+        run: ./hack/verify-helm-labels.sh
       - name: Install kind and kubectl
         uses: helm/kind-action@v1
         with:
