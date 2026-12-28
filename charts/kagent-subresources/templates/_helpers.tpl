@@ -10,11 +10,15 @@
 {{- end -}}
 {{- end -}}
 
+{{- define "kagent-subresources.chart" -}}
+{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 {{- define "kagent-subresources.labels" -}}
 app.kubernetes.io/name: {{ include "kagent-subresources.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
-helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
+helm.sh/chart: {{ include "kagent-subresources.chart" . }}
 {{- end -}}
 
 {{- define "kagent-subresources.selectorLabels" -}}

@@ -155,6 +155,7 @@ creates `<fullname>-jwt`.
 make test
 make vet
 make helm-lint
+make helm-label-check
 make docker
 make kind-e2e
 ```

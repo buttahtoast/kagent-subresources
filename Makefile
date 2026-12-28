@@ -23,7 +23,7 @@ GOOGLEAPIS ?= /tmp/googleapis
 PROTOBUF_INCLUDE ?= /usr/include
 PROTOVALIDATE ?= /tmp/protovalidate/proto/protovalidate
 
-.PHONY: all build test vet fmt generate docker helm-lint helm-template kind-e2e verify-kagent-authn
+.PHONY: all build test vet fmt generate docker helm-lint helm-template helm-label-check kind-e2e verify-kagent-authn
 
 all: test vet build
 
@@ -79,6 +79,9 @@ helm-lint:
 
 helm-template:
 	helm template kagent-subresources $(CHART)
+
+helm-label-check:
+	./hack/verify-helm-labels.sh
 
 kind-e2e:
 	./hack/kind-e2e.sh
